@@ -5,30 +5,25 @@ import { Picker } from "@react-native-picker/picker";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import {
-    Alert,
-    FlatList,
-    Platform,
-    Pressable,
-    Switch,
-    Text,
-    View,
+  Alert,
+  FlatList,
+  Platform,
+  Pressable,
+  Switch,
+  Text,
+  View,
 } from "react-native";
 
+import { fetchExercises, type Exercise } from "@/lib/exercises";
 import {
-    cancelScheduled,
-    ensureNotificationPermission,
-    scheduleDailyAtTime,
+  cancelScheduled,
+  ensureNotificationPermission,
+  scheduleDailyAtTime,
 } from "@/lib/notifications";
 
 const STORAGE_KEY = "workoutSchedules_v1";
 
-// Danh sách bài tập (sau này bạn có thể load từ API/DB rồi setState)
-const EXERCISES = [
-  { id: "pushup", name: "Hít đất" },
-  { id: "situp", name: "Gập bụng" },
-  { id: "plank", name: "Plank" },
-  { id: "squat", name: "Squat" },
-];
+
 
 type ReminderItem = {
   id: string; // id nội bộ cho item
@@ -58,7 +53,8 @@ export default function ScheduleScreen() {
   const [adding, setAdding] = useState(false);
   const [tempTime, setTempTime] = useState<Date>(new Date(2000, 0, 1, 7, 0, 0));
   const [showPicker, setShowPicker] = useState(false);
-  const [selectedExerciseId, setSelectedExerciseId] = useState(EXERCISES[0].id);
+ const [exercises, setExercises] = useState<Exercise[]>([]);
+const [selectedExerciseId, setSelectedExerciseId] = useState<string>("")
 
   const sorted = useMemo(() => {
     return [...items].sort(
@@ -81,7 +77,17 @@ export default function ScheduleScreen() {
       }
     })();
   }, []);
-
+useEffect(() => {
+  (async () => {
+    try {
+      const list = await fetchExercises();
+      setExercises(list);
+      if (!selectedExerciseId && list.length) setSelectedExerciseId(list[0].id);
+    } catch (e) {
+      Alert.alert("Lỗi", "Không tải được danh sách bài tập từ Google Sheet");
+    }
+  })();
+}, []);
   async function enableItem(it: ReminderItem) {
     await ensureNotificationPermission();
 
@@ -141,14 +147,19 @@ export default function ScheduleScreen() {
 
   const openAdd = () => {
     setTempTime(new Date(2000, 0, 1, 7, 0, 0));
-    setSelectedExerciseId(EXERCISES[0].id);
+    setSelectedExerciseId(exercises[0].id);
     setAdding(true);
   };
 
   const addNew = async () => {
     const h = tempTime.getHours();
     const m = tempTime.getMinutes();
-    const ex = EXERCISES.find((x) => x.id === selectedExerciseId)!;
+    console.log(exercises)
+    if (!exercises.length) {
+    Alert.alert("Chưa có bài tập", "Danh sách bài tập chưa tải xong hoặc đang rỗng.");
+    return;
+  }
+    const ex = exercises.find((x) => x.id === selectedExerciseId)!;
 
     // (tuỳ chọn) chống trùng giờ: uncomment nếu muốn
     // if (items.some((it) => it.hour === h && it.minute === m)) {
@@ -228,7 +239,10 @@ export default function ScheduleScreen() {
               <Pressable
                 onPress={() => {
                   // bạn đổi route tùy app: hiện tại demo mở màn có sẵn
-                  router.push("/exercise/hitdat");
+                   router.push({
+      pathname: "/exercise/[id]",
+      params: { id: item.exerciseId },
+    });
                 }}
                 style={{
                   flex: 1,
@@ -340,7 +354,7 @@ export default function ScheduleScreen() {
       fontSize: 18,
     }}
   >
-    {EXERCISES.map((x) => (
+    {exercises.map((x) => (
       <Picker.Item key={x.id} label={x.name} value={x.id} />
     ))}
   </Picker>
